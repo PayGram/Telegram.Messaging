@@ -1823,6 +1823,39 @@ namespace Telegram.Messaging.Messaging
 
 
 		/// <summary>
+		/// Sends a message to the chat with the user as <see cref="SendMessage(string, IReplyMarkup?, bool?, ParseMode)"/> does
+		/// (one send of the user at a time, and the dashboard knows a message went below it), but lets the error through
+		/// instead of returning null, so that the caller can tell a refusal of Telegram (ApiRequestException with its
+		/// ErrorCode) from a send that may have arrived (no answer, a time limit). Used by the bot for the admin panel's
+		/// messages (TelegramBotServer #89).
+		/// </summary>
+		/// <param name="message">The message to send, html is accepted</param>
+		/// <param name="cancellationToken">Stops the wait for this user's turn and for Telegram's answer</param>
+		public async Task<Message> SendMessageOrThrowAsync(string message, CancellationToken cancellationToken, ParseMode parseMode = ParseMode.Html)
+		{
+			using var scope = serviceProvider.CreateScope();
+			var tClient = scope.ServiceProvider.GetRequiredService<ITelegramBotClient>();
+			await semSend.WaitAsync(cancellationToken);
+			try
+			{
+				var m = await tClient.SendTextMessageAsync(new ChatId(ChatId), message, parseMode: parseMode, disableWebPagePreview: false, cancellationToken: cancellationToken);
+				recentMessageSent++;
+				return m;
+			}
+			catch (OperationCanceledException)
+			{
+				// the time limit fired while Telegram had the message: it may have arrived, so the next dashboard goes below it
+				// (at worst a fresh dashboard for a message that never left)
+				recentMessageSent++;
+				throw;
+			}
+			finally
+			{
+				semSend.Release();
+			}
+		}
+
+		/// <summary>
 		/// Sends a message to the chat with the user
 		/// </summary>
 		/// <param name="message">The message to send, html is accepted</param>
