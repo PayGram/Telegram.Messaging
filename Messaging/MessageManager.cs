@@ -1842,10 +1842,10 @@ namespace Telegram.Messaging.Messaging
 				recentMessageSent++;
 				return m;
 			}
-			catch (OperationCanceledException)
+			catch (Exception ex) when (ex is not ApiRequestException { ErrorCode: >= 400 and < 500 })
 			{
-				// the time limit fired while Telegram had the message: it may have arrived, so the next dashboard goes below it
-				// (at worst a fresh dashboard for a message that never left)
+				// no clear refusal (a time limit, no answer, a connection cut, a server error): it may have arrived, so the next
+				// dashboard goes below it (at worst a fresh dashboard for a message that never left). A 4xx was not sent
 				recentMessageSent++;
 				throw;
 			}
