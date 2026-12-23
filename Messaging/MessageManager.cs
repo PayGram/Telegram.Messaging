@@ -1830,12 +1830,16 @@ namespace Telegram.Messaging.Messaging
 		/// messages (TelegramBotServer #89).
 		/// </summary>
 		/// <param name="message">The message to send, html is accepted</param>
-		/// <param name="cancellationToken">Stops the wait for this user's turn and for Telegram's answer</param>
+		/// <param name="cancellationToken">
+		/// Stops the wait for this user's turn (then <see cref="SendNotStartedException"/>: certainly not sent) and for
+		/// Telegram's answer (then an OperationCanceledException: it may have arrived)
+		/// </param>
 		public async Task<Message> SendMessageOrThrowAsync(string message, CancellationToken cancellationToken, ParseMode parseMode = ParseMode.Html)
 		{
 			using var scope = serviceProvider.CreateScope();
 			var tClient = scope.ServiceProvider.GetRequiredService<ITelegramBotClient>();
-			await semSend.WaitAsync(cancellationToken);
+			try { await semSend.WaitAsync(cancellationToken); }
+			catch (OperationCanceledException e) { throw new SendNotStartedException(e, cancellationToken); } // never reached Telegram
 			try
 			{
 				var m = await tClient.SendTextMessageAsync(new ChatId(ChatId), message, parseMode: parseMode, disableWebPagePreview: false, cancellationToken: cancellationToken);
