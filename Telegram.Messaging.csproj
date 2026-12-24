@@ -29,7 +29,7 @@
     <PackageReference Include="Telegram.Bot" Version="18.0.0" />
   </ItemGroup>
 
-  <!-- CVE-2026-84008 (GHSA-846f-f764-76mx, high, DoS): Microsoft.Data.SqlClient 6.1.x (EF Core SqlServer 10.0.x) still brings System.Security.Cryptography.Pkcs 9.0.11; pinned to the patched version until SqlClient takes it -->
+  <!-- CVE-2026-84008 (GHSA-846f-f764-76mx, high, DoS): kept on a patched System.Security.Cryptography.Pkcs. Microsoft.Data.SqlClient up to 6.1.6 brings 9.0.11, which is not; 6.1.8 asks for 9.0.21, which is -->
   <ItemGroup>
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
   </ItemGroup>
