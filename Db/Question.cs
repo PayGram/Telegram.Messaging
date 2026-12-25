@@ -414,6 +414,17 @@ namespace Telegram.Messaging.Db
 		}
 
 		/// <summary>
+		/// For each survey of the user, the id of its last question (null when it has none): the highest is the latest question
+		/// asked to the user. It starts from the user on purpose. Written as "the questions, newest first, whose
+		/// survey is the user's", SQL Server may read the questions of everybody backwards until it meets one of the user:
+		/// 2.3 s for a user without surveys (1.9 million questions, 2026-12-24), up to 6 s in a red-envelope drop.
+		/// Keep the Max: with OrderByDescending and Take(1), EF numbers the questions of everybody (ROW_NUMBER) first.
+		/// </summary>
+		static IQueryable<int?> LastQuestionIds(MessagingDb db, long tid)
+			=> db.Surveys.Where(s => s.TelegramUserId == tid)
+				.Select(s => db.Questions.Where(q => q.SurveyId == s.Id).Max(q => (int?)q.Id));
+
+		/// <summary>
 		/// Get the latest question asked to the user, even if the question expired
 		/// </summary>
 		/// <param name="tid"></param>
@@ -424,9 +435,9 @@ namespace Telegram.Messaging.Db
 			{
 				using (var db = new MessagingDb())
 				{
-					return await (from qs in db.Questions.AsNoTracking().Include(x => x.Survey)
-								  where qs.Survey.TelegramUserId == tid
-								  select qs).OrderByDescending(x => x.Id).FirstOrDefaultAsync().ConfigureAwait(false);
+					int? id = await LastQuestionIds(db, tid).MaxAsync().ConfigureAwait(false);
+					if (id == null) return null;
+					return await db.Questions.AsNoTracking().Include(x => x.Survey).FirstOrDefaultAsync(x => x.Id == id).ConfigureAwait(false);
 				}
 			}
 			catch (Exception e)
@@ -447,9 +458,9 @@ namespace Telegram.Messaging.Db
 			{
 				using (var db = new MessagingDb())
 				{
-					return (from qs in db.Questions.AsNoTracking().Include(x => x.Survey)
-							where qs.Survey.TelegramUserId == tid
-							select qs).OrderByDescending(x => x.Id).FirstOrDefault();
+					int? id = LastQuestionIds(db, tid).Max();
+					if (id == null) return null;
+					return db.Questions.AsNoTracking().Include(x => x.Survey).FirstOrDefault(x => x.Id == id);
 				}
 			}
 			catch (Exception e)
