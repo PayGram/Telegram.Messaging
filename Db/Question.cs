@@ -414,6 +414,17 @@ namespace Telegram.Messaging.Db
 		}
 
 		/// <summary>
+		/// The id of the latest question asked to the user (no row when there is none): the last question of each of the
+		/// user's surveys, then the highest. It starts from the user on purpose. Written as "the questions, newest first, whose
+		/// survey is the user's", SQL Server may read the questions of everybody backwards until it meets one of the user:
+		/// 2.3 s for a user without surveys (1.9 million questions, 2026-12-24), up to 6 s in a red-envelope drop.
+		/// </summary>
+		static IQueryable<int> MostRecentId(MessagingDb db, long tid)
+			=> db.Surveys.Where(s => s.TelegramUserId == tid)
+				.SelectMany(s => db.Questions.Where(q => q.SurveyId == s.Id).OrderByDescending(q => q.Id).Select(q => q.Id).Take(1))
+				.OrderByDescending(id => id);
+
+		/// <summary>
 		/// Get the latest question asked to the user, even if the question expired
 		/// </summary>
 		/// <param name="tid"></param>
@@ -424,9 +435,9 @@ namespace Telegram.Messaging.Db
 			{
 				using (var db = new MessagingDb())
 				{
-					return await (from qs in db.Questions.AsNoTracking().Include(x => x.Survey)
-								  where qs.Survey.TelegramUserId == tid
-								  select qs).OrderByDescending(x => x.Id).FirstOrDefaultAsync().ConfigureAwait(false);
+					int id = await MostRecentId(db, tid).FirstOrDefaultAsync().ConfigureAwait(false);
+					if (id == 0) return null;
+					return await db.Questions.AsNoTracking().Include(x => x.Survey).FirstOrDefaultAsync(x => x.Id == id).ConfigureAwait(false);
 				}
 			}
 			catch (Exception e)
@@ -447,9 +458,9 @@ namespace Telegram.Messaging.Db
 			{
 				using (var db = new MessagingDb())
 				{
-					return (from qs in db.Questions.AsNoTracking().Include(x => x.Survey)
-							where qs.Survey.TelegramUserId == tid
-							select qs).OrderByDescending(x => x.Id).FirstOrDefault();
+					int id = MostRecentId(db, tid).FirstOrDefault();
+					if (id == 0) return null;
+					return db.Questions.AsNoTracking().Include(x => x.Survey).FirstOrDefault(x => x.Id == id);
 				}
 			}
 			catch (Exception e)
